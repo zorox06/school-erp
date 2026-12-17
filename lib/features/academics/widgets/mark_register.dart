@@ -9,6 +9,7 @@ class MarksScreen extends StatefulWidget {
 
 class _MarksState extends State<MarksScreen> {
   final edits = <String, String>{};
+  final versions = <String, int>{};
   final errors = <String, String>{};
   bool loading = true, saving = false;
   String query = '';
@@ -37,7 +38,7 @@ class _MarksState extends State<MarksScreen> {
   Future<void> save() async {
     final c = AppScope.of(context);
     final h = c.features;
-    if (h == null || !c.canWrite) return;
+    if (loading || saving || h == null || !c.canWrite || edits.isEmpty) return;
     final max = (widget.assessment['max_score'] as num).toDouble();
     errors.clear();
     for (final e in edits.entries) {
@@ -53,29 +54,23 @@ class _MarksState extends State<MarksScreen> {
     setState(() => saving = true);
     try {
       for (final e in edits.entries) {
-        final old = h
-            .rows('grades')
-            .where(
-              (g) =>
-                  g['assessment_id'] == widget.assessment['id'] &&
-                  g['student_id'] == e.key,
-            )
-            .firstOrNull;
+        final version = versions[e.key]!;
         final p = <String, dynamic>{
           'assessment_id': widget.assessment['id'],
           'student_id': e.key,
           'score': num.parse(e.value),
-          'expected_version': old?['version'] ?? 0,
+          'expected_version': version,
         };
         await h.queue(
           'grade',
           p,
           collection: 'grades',
           key: '${widget.assessment['id']}/${e.key}',
-          optimistic: {...p, 'version': old?['version'] ?? 0},
+          optimistic: {...p, 'version': version},
         );
       }
       edits.clear();
+      versions.clear();
       if (mounted) {
         tell(context, 'Edited marks saved. Newer server marks take priority.');
       }
@@ -103,7 +98,7 @@ class _MarksState extends State<MarksScreen> {
         title: Text(widget.assessment['title'] as String? ?? 'Marks'),
         actions: [
           TextButton(
-            onPressed: saving ? null : save,
+            onPressed: saving || loading ? null : save,
             child: const Text('Save edits'),
           ),
         ],
@@ -177,7 +172,14 @@ class _MarksState extends State<MarksScreen> {
                                 suffixText:
                                     '/ ${widget.assessment['max_score']}',
                               ),
-                              onChanged: (v) => edits[s.id] = v,
+                              enabled: !loading && !saving,
+                              onChanged: (v) {
+                                versions.putIfAbsent(
+                                  s.id,
+                                  () => old?['version'] as int? ?? 0,
+                                );
+                                edits[s.id] = v;
+                              },
                               onFieldSubmitted: (_) =>
                                   FocusScope.of(context).nextFocus(),
                             ),

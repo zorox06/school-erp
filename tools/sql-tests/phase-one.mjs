@@ -79,7 +79,12 @@ try {
   check(delta.records.length === 1 && delta.records[0].student_id === child,'Parent delta is scoped to their child');
   check((await runAs(parent,'select public.erp_attendance_delta($1,$2) data',[school,delta.cursor])).rows[0].data.records.length === 0,'Delta cursor does not replay an unchanged record');
   await denied(parent,"select public.erp_publish_notice($1,'x','x',false)",[school]);
-  const notice = (await runAs(principal,"select public.erp_publish_notice($1,'Fixture notice','Test circular',true) id",[school])).rows[0].id;
+  const publish = "select public.erp_publish_notice($1,'Fixture notice','Test circular',true,$2) id";
+  await denied(parent,publish,[school,id(7001)]);
+  const notice = (await runAs(principal,publish,[school,id(7001)])).rows[0].id;
+  check((await runAs(principal,publish,[school,id(7001)])).rows[0].id===notice,'Retry returns original notice');
+  await db.exec('RESET ROLE');
+  check((await db.query('select count(*)::int n from public.erp_notices')).rows[0].n===1,'Retry inserted only one notice');
   await runAs(parent,'select public.erp_notice_receipt($1,$2,true)',[school,notice]);
   await runAs(parent,'select public.erp_notice_receipt($1,$2,false)',[school,notice]);
   const notices = (await runAs(parent,'select public.erp_notices($1) data',[school])).rows[0].data;

@@ -25,12 +25,14 @@ abstract interface class PhaseOneRemote {
     String title,
     String body,
     bool important,
+    String operation,
   );
 }
 
 class SupabasePhaseOneRemote implements PhaseOneRemote {
   final SupabaseClient client;
   SupabasePhaseOneRemote(this.client);
+  final _unconfirmed = <String>{};
   @override
   Future<List<RosterStudent>> roster(
     String school,
@@ -106,16 +108,19 @@ class SupabasePhaseOneRemote implements PhaseOneRemote {
     String title,
     String body,
     bool important,
+    String operation,
   ) async {
-    await client.rpc(
-      'erp_publish_notice',
-      params: {
-        'p_school': school,
-        'p_title': title,
-        'p_body': body,
-        'p_important': important,
-      },
-    );
+    final args = {'p_school':school, 'p_title':title, 'p_body':body, 'p_important':important};
+    try {
+      await client.rpc('erp_publish_notice',params:{...args,'p_operation':operation});
+    } on PostgrestException catch (error) {
+      // A missing overload means no insert ran on this pre-migration server.
+      if (error.code != 'PGRST202') rethrow;
+      if (_unconfirmed.contains(operation)) throw StateError('Check the noticeboard before retrying.');
+      _unconfirmed.add(operation);
+      await client.rpc('erp_publish_notice',params:args);
+      _unconfirmed.remove(operation);
+    }
   }
 }
 
@@ -320,11 +325,20 @@ class PhaseOneController extends ChangeNotifier {
     }
   }
 
+  (String, String, bool)? _noticeDraft;
+  String? _noticeId;
   Future<void> publish(String title, String body, bool important) async {
     if (!role.canPublishNotices || !active) {
       throw StateError('Notice publishing denied');
     }
-    await remote.publish(school, title, body, important);
+    final draft = (title,body,important);
+    if (_noticeDraft != draft) {
+      _noticeDraft = draft;
+      _noticeId = operationId();
+    }
+    await remote.publish(school, title, body, important, _noticeId!);
+    _noticeDraft = null;
+    _noticeId = null;
     await loadNotices();
   }
 

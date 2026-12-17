@@ -14,6 +14,7 @@ class RemoteBoundary implements PhaseOneRemote {
   bool online = true, forbidden = false;
   Completer<void>? requestStarted, hold;
   Map<String, dynamic>? authoritative;
+  final noticeIds = <String>[];
   final accepted = <Map<String, dynamic>>[];
   @override
   Future<Map<String, dynamic>> attendance(
@@ -60,7 +61,11 @@ class RemoteBoundary implements PhaseOneRemote {
     String title,
     String body,
     bool important,
-  ) async {}
+    String operation,
+  ) async {
+    noticeIds.add(operation);
+    if(!online) throw const SocketException('offline');
+  }
 }
 
 const student = RosterStudent(
@@ -94,6 +99,17 @@ void main() {
     await db.db.close();
   });
 
+  test('notice retries reuse an operation until success',() async {
+    final remote = RemoteBoundary()..online = false;
+    final controller = PhaseOneController(store:db, remote:remote,owner:'u',school:'s',role:Workspace.teacher);
+    await expectLater(controller.publish('Title','Body',true),throwsA(isA<SocketException>()));
+    remote.online = true;
+    await controller.publish('Title','Body',true);
+    await controller.publish('Title','Body',true);
+    expect(remote.noticeIds[0],remote.noticeIds[1]);
+    expect(remote.noticeIds[1],isNot(remote.noticeIds[2]));
+    await controller.close();
+  });
   test('opening an empty SQLite store seeds no school records or pending operations', () async {
     expect(await db.cached('u:s', 'roster'), isEmpty);
     expect(await db.pending('u:s'), 0);

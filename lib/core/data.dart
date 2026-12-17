@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'roles.dart';
+import 'school_pages.dart';
 import 'phase_one/sync.dart';
 import 'school_features.dart';
 export 'roles.dart';
@@ -158,6 +159,11 @@ class SupabaseSchoolRepository implements SchoolRepository {
     final result = await client.rpc('mobile_context');
     if (result == null) return const SchoolSnapshot();
     final m = Map<String, dynamic>.from(result as Map);
+    if (m['role'] == 'parent' && (m['invoices'] as List? ?? []).length >= 100) {
+      final rows = await schoolPages(client,'school_content','id,title,status,description,date,category,data,created_at',{'school_id':m['school_id'] as String,'kind':'invoice'});
+      rows.sort((a,b)=>(b['created_at'] as String).compareTo(a['created_at'] as String));
+      m['invoices'] = rows.map((r) => <String,dynamic>{...Map<String,dynamic>.from(r['data'] as Map), ...({...r}..remove('data'))}).toList();
+    }
     return compute(SchoolSnapshot.fromJson, m);
   }
 

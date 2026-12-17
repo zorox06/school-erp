@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'roles.dart';
+import 'school_pages.dart';
 import 'phase_one/models.dart';
 import 'phase_one/store.dart';
 import 'phase_one/sync.dart';
@@ -22,8 +23,24 @@ class SupabaseSchoolGateway implements SchoolGateway {
   final SupabaseClient client;
   SupabaseSchoolGateway(this.client);
   @override
-  Future<dynamic> call(String name, SchoolRow parameters) =>
-      client.rpc(name, params: parameters).timeout(const Duration(seconds: 20));
+  Future<dynamic> call(String name, SchoolRow parameters) async {
+    final response = await client.rpc(name, params: parameters).timeout(const Duration(seconds: 20));
+    if (name != 'erp_workspace' || response is! Map || (response['leaves'] as List? ?? []).length < 100) {
+      return response;
+    }
+    final rows = await schoolPages(client, 'erp_leave_requests', '*,student:erp_students(name)', {
+      'school_id': parameters['p_school'] as String,
+      if (parameters['p_child'] != null) 'student_id': parameters['p_child'] as String,
+    });
+    for (final row in rows) {
+      row['student_name'] = (row.remove('student') as Map?)?['name'];
+    }
+    rows.sort((a,b) {
+      if ((a['status']=='pending') != (b['status']=='pending')) return a['status']=='pending' ? -1 : 1;
+      return (b['created_at'] as String).compareTo(a['created_at'] as String);
+    });
+    return {...response,'leaves':rows};
+  }
   @override
   Future<void> upload(String path, Uint8List bytes, String mime) async {
     try {

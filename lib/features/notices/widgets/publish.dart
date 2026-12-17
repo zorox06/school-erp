@@ -89,7 +89,7 @@ class _PublishNoticeSheetState extends State<_PublishNoticeSheet> {
                         if (context.mounted) {
                           tell(
                             context,
-                            'Circular wasn’t published. Check your connection and school access.',
+                            'Delivery unconfirmed. Check the noticeboard and your connection before retrying.',
                           );
                         }
                       } finally {

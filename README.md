@@ -1,4 +1,4 @@
-# Schoolday 1.4
+# Schoolday 2.0.1
 
 Flutter/Dart School ERP with separate parent, teacher, student, principal and admin workspaces. The teal/cream Manrope interface follows the supplied Schoolday Figma direction and improves empty states, shared navigation, quick actions and accessibility.
 
