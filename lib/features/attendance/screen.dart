@@ -12,12 +12,13 @@ import '../../ui/components.dart';
 part 'widgets/status.dart';
 
 class FastAttendanceScreen extends StatefulWidget {
-  const FastAttendanceScreen({super.key});
+  const FastAttendanceScreen({super.key, this.embedded = false});
+  final bool embedded;
   @override
-  State<FastAttendanceScreen> createState() => _FastAttendanceScreenState();
+  State<FastAttendanceScreen> createState() => FastAttendanceScreenState();
 }
 
-class _FastAttendanceScreenState extends State<FastAttendanceScreen>
+class FastAttendanceScreenState extends State<FastAttendanceScreen>
     with WidgetsBindingObserver {
   String? classId;
   String query = '';
@@ -42,7 +43,7 @@ class _FastAttendanceScreenState extends State<FastAttendanceScreen>
     if (!initialized) {
       initialized = true;
       final c = AppScope.of(context);
-      classId = c.selectedClassId;
+      classId = c.selectedClassId ?? c.snapshot.classes.firstOrNull?.id;
       if (classId != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) c.phaseOne?.loadRoster(classId!);
@@ -58,58 +59,98 @@ class _FastAttendanceScreenState extends State<FastAttendanceScreen>
     }
   }
 
-  Future<void> change(
+  final drafts =
+      <
+        String,
+        ({AttendanceStatus status, AttendanceReason? reason, String? base})
+      >{};
+  bool get dirty => drafts.isNotEmpty;
+  void stage(
     PhaseOneController p,
-    List<(RosterStudent, AttendanceStatus, AttendanceReason?)> changes,
-  ) async {
-    if (saving || changes.isEmpty) return;
-    final previous = changes.map((c) {
-      final before = p.entries['${c.$1.id}/$dayKey'];
-      return (c.$1, before?.status ?? AttendanceStatus.present, before?.reason);
-    }).toList();
-    final changedDay = dayKey;
-    setState(() => saving = true);
-    try {
-      await p.mark(changes, changedDay);
-      await HapticFeedback.lightImpact();
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            changes.length == 1
-                ? 'Attendance saved on this device'
-                : '${changes.length} attendance entries saved on this device',
-          ),
-          action: SnackBarAction(
-            label: 'Undo',
-            onPressed: () async {
-              try {
-                await p.mark(previous, changedDay);
-              } catch (_) {
-                if (mounted) {
-                  tell(context, 'Couldn’t undo this change. Please try again.');
-                }
-              }
-            },
-          ),
-        ),
+    RosterStudent student,
+    AttendanceStatus status, [
+    AttendanceReason? reason,
+  ]) {
+    final old = p.entries['${student.id}/$dayKey'];
+    if (old?.status == status && old?.reason == reason) {
+      drafts.remove(student.id);
+    } else {
+      drafts[student.id] = (
+        status: status,
+        reason: reason,
+        base: drafts.containsKey(student.id)
+            ? drafts[student.id]!.base
+            : old?.operationId,
       );
-    } catch (_) {
-      if (mounted) {
+    }
+  }
+
+  Future<bool> confirmExit() async {
+    if (saving) return false;
+    if (!dirty) return true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Discard attendance changes?'),
+        content: const Text(
+          'The changes in this register have not been saved.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep editing'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+    if (leave == true && mounted) setState(drafts.clear);
+    return leave == true;
+  }
+
+  Future<void> save(PhaseOneController p, List<RosterStudent> roster) async {
+    if (saving || !dirty) return;
+    final changes = <(RosterStudent, AttendanceStatus, AttendanceReason?)>[];
+    for (final student in roster) {
+      final draft = drafts[student.id];
+      if (draft == null) continue;
+      if (p.entries['${student.id}/$dayKey']?.operationId != draft.base) {
         tell(
           context,
-          'Couldn’t save on this device. Your register has not changed.',
+          'The mark for ${student.name} changed. Discard and review the latest register.',
         );
+        return;
       }
+      changes.add((student, draft.status, draft.reason));
+    }
+    if (changes.length != drafts.length) {
+      tell(
+        context,
+        'The class list changed. Discard and review the latest register.',
+      );
+      return;
+    }
+    setState(() => saving = true);
+    try {
+      await p.mark(changes, dayKey);
+      if (!mounted) return;
+      setState(drafts.clear);
+      HapticFeedback.lightImpact();
+      tell(context, 'Attendance saved on this device');
+    } catch (_) {
+      if (mounted) tell(context, 'Could not save. Your draft is still here.');
     } finally {
       if (mounted) setState(() => saving = false);
     }
   }
 
   Future<void> reasonSheet(PhaseOneController p, RosterStudent s) async {
+    final draft = drafts[s.id];
     final current = p.entries['${s.id}/$dayKey'];
-    var status = current?.status ?? AttendanceStatus.absent;
+    var status = draft?.status ?? current?.status ?? AttendanceStatus.absent;
     final approved =
         AppScope.of(context).features
             ?.rows('leaves')
@@ -121,9 +162,12 @@ class _FastAttendanceScreenState extends State<FastAttendanceScreen>
                   (r['ends_on']?.toString() ?? '').compareTo(dayKey) >= 0,
             ) ??
         false;
-    if (current == null && approved) status = AttendanceStatus.leave;
-    AttendanceReason? reason =
-        current?.reason ?? (approved ? AttendanceReason.excused : null);
+    if (current == null && draft == null && approved) {
+      status = AttendanceStatus.leave;
+    }
+    AttendanceReason? reason = draft != null
+        ? draft.reason
+        : current?.reason ?? (approved ? AttendanceReason.excused : null);
     final result =
         await showModalBottomSheet<(AttendanceStatus, AttendanceReason?)>(
           context: context,
@@ -133,407 +177,556 @@ class _FastAttendanceScreenState extends State<FastAttendanceScreen>
             builder: (context, setSheet) => SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (approved)
-                      const InfoBanner('Approved leave for this date'),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: ActionChip(
-                        label: const Text('Bus delay · late, excused'),
-                        onPressed: () => setSheet(() {
-                          status = AttendanceStatus.late;
-                          reason = AttendanceReason.excused;
-                        }),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (approved)
+                        const InfoBanner('Approved leave for this date'),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: ActionChip(
+                          label: const Text('Bus delay · late, excused'),
+                          onPressed: () => setSheet(() {
+                            status = AttendanceStatus.late;
+                            reason = AttendanceReason.excused;
+                          }),
+                        ),
                       ),
-                    ),
-                    Text(s.name, style: textStyle(22, weight: FontWeight.w800)),
-                    const SizedBox(height: 10),
-                    Text(
-                      'Attendance exception',
-                      style: textStyle(13, color: context.tones.muted),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: AttendanceStatus.values
-                          .map(
-                            (v) => ChoiceChip(
-                              label: Text(_label(v.name)),
-                              selected: status == v,
-                              onSelected: (_) => setSheet(() => status = v),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      children: AttendanceReason.values
-                          .map(
-                            (v) => ChoiceChip(
-                              label: Text(_label(v.name)),
-                              selected: reason == v,
-                              onSelected: (_) => setSheet(
-                                () => reason = reason == v ? null : v,
+                      Text(
+                        s.name,
+                        style: textStyle(22, weight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'Attendance status',
+                        style: textStyle(13, color: context.tones.muted),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        children: AttendanceStatus.values
+                            .map(
+                              (v) => ChoiceChip(
+                                label: Text(_label(v.name)),
+                                selected: status == v,
+                                onSelected: (_) => setSheet(() => status = v),
                               ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      onPressed: () => Navigator.pop(context, (
-                        status,
-                        status == AttendanceStatus.present ? null : reason,
-                      )),
-                      child: const Text('Save exception'),
-                    ),
-                  ],
+                            )
+                            .toList(),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        children: AttendanceReason.values
+                            .map(
+                              (v) => ChoiceChip(
+                                label: Text(_label(v.name)),
+                                selected: reason == v,
+                                onSelected: (_) => setSheet(
+                                  () => reason = reason == v ? null : v,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                      ),
+                      const SizedBox(height: 20),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(context, (
+                          status,
+                          status == AttendanceStatus.present ? null : reason,
+                        )),
+                        child: const Text('Apply to draft'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         );
-    if (result != null && mounted) await change(p, [(s, result.$1, result.$2)]);
+    if (result != null && mounted) {
+      setState(() => stage(p, s, result.$1, result.$2));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final c = AppScope.of(context);
     final p = c.phaseOne;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Class attendance')),
-      body: SafeArea(
-        child: !c.workspace.canMarkAttendance
-            ? const Center(
-                child: Text(
-                  'This register is available to authorized school staff.',
-                ),
-              )
-            : p == null
-            ? const ContentList(
-                children: [
-                  ScreenHeading(
-                    'Who’s here today?',
-                    eyebrow: 'Class attendance',
+    final embedded = widget.embedded;
+    final t = context.tones;
+    return PopScope(
+      canPop: embedded || (!dirty && !saving),
+      onPopInvokedWithResult: (popped, _) async {
+        if (!popped && !embedded && await confirmExit() && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: embedded ? null : AppBar(title: const Text('Class attendance')),
+        body: SafeArea(
+          top: !embedded,
+          bottom: !embedded,
+          child: !c.workspace.canMarkAttendance
+              ? const Center(
+                  child: Text(
+                    'This register is available to authorized school staff.',
                   ),
-                  EmptyPanel(
-                    icon: LucideIcons.users,
-                    title: 'No register linked yet',
-                    message: 'Your school must assign a class and download its register before attendance can be marked offline.',
-                  ),
-                ],
-              )
-            : ListenableBuilder(
-                listenable: p,
-                builder: (context, _) {
-                  final roster = p.students
-                      .where((s) => s.classId == classId)
-                      .toList();
-                  final counts = <AttendanceStatus, int>{};
-                  for (final student in roster) {
-                    final status =
-                        p.entries['${student.id}/$dayKey']?.status ??
-                        AttendanceStatus.present;
-                    counts.update(
-                      status,
-                      (count) => count + 1,
-                      ifAbsent: () => 1,
+                )
+              : p == null
+              ? const ContentList(
+                  children: [
+                    EmptyPanel(
+                      icon: LucideIcons.users,
+                      title: 'No register linked yet',
+                      message: 'Choose a class while online to download its register.',
+                    ),
+                  ],
+                )
+              : ListenableBuilder(
+                  listenable: p,
+                  builder: (context, _) {
+                    final roster =
+                        p.students.where((s) => s.classId == classId).toList()
+                          ..sort((a, b) {
+                            final ar = int.tryParse(a.roll ?? ''),
+                                br = int.tryParse(b.roll ?? '');
+                            final cmp = ar != null && br != null
+                                ? ar.compareTo(br)
+                                : (a.roll ?? '').compareTo(b.roll ?? '');
+                            return cmp == 0 ? a.name.compareTo(b.name) : cmp;
+                          });
+                    AttendanceStatus? mark(RosterStudent s) =>
+                        drafts[s.id]?.status ??
+                        p.entries['${s.id}/$dayKey']?.status;
+                    final filtered = roster
+                        .where(
+                          (s) => '${s.name} ${s.roll ?? ""}'
+                              .toLowerCase()
+                              .contains(query.trim().toLowerCase()),
+                        )
+                        .toList();
+                    final remaining = roster
+                        .where((s) => mark(s) == null)
+                        .toList();
+                    final present = roster
+                        .where((s) => mark(s) == AttendanceStatus.present)
+                        .length;
+                    final locked = saving || dirty;
+                    final validClass = c.snapshot.classes.any(
+                      (cl) => cl.id == classId,
                     );
-                  }
-
-                  final filtered = roster
-                      .where(
-                        (s) => '${s.name} ${s.roll ?? ''}'
-                            .toLowerCase()
-                            .contains(query.toLowerCase()),
-                      )
-                      .toList();
-                  return Column(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                    final controls = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
                           children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'Tap only the exceptions.',
-                                    style: textStyle(
-                                      16,
-                                      weight: FontWeight.w800,
-                                    ),
-                                  ),
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                key: ValueKey(classId),
+                                initialValue: validClass ? classId : null,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Class',
+                                  isDense: true,
                                 ),
-                                SyncBadge(controller: p),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              initialValue: classId,
-                              decoration: const InputDecoration(
-                                labelText: 'Class',
-                              ),
-                              items: c.snapshot.classes
-                                  .map(
-                                    (e) => DropdownMenuItem(
-                                      value: e.id,
-                                      child: Text(e.title ?? 'Class'),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (v) {
-                                setState(() => classId = v);
-                                if (v != null) {
-                                  c.chooseClass(v);
-                                  p.loadRoster(v);
-                                }
-                              },
-                            ),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    DateFormat('EEE, d MMM yyyy').format(day),
-                                    style: textStyle(13),
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: 'Choose attendance date',
-                                  icon: const Icon(
-                                    LucideIcons.calendarDays,
-                                    size: 20,
-                                  ),
-                                  onPressed: () async {
-                                    final selected = await showDatePicker(
-                                      context: context,
-                                      initialDate: day,
-                                      firstDate: DateTime.now().subtract(
-                                        const Duration(days: 365),
-                                      ),
-                                      lastDate: DateTime.now(),
-                                    );
-                                    if (selected != null && mounted) {
-                                      setState(() => day = selected);
-                                    }
-                                  },
-                                ),
-                              ],
-                            ),
-                            TextField(
-                              decoration: const InputDecoration(
-                                hintText: 'Search name or roll number',
-                                prefixIcon: Icon(Icons.search),
-                              ),
-                              onChanged: (v) => setState(() => query = v),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: saving || roster.isEmpty
-                                      ? null
-                                      : () => change(
-                                          p,
-                                          roster
-                                              .map(
-                                                (s) => (
-                                                  s,
-                                                  AttendanceStatus.present,
-                                                  null as AttendanceReason?,
-                                                ),
-                                              )
-                                              .toList(),
+                                items: c.snapshot.classes
+                                    .map(
+                                      (e) => DropdownMenuItem(
+                                        value: e.id,
+                                        child: Text(
+                                          e.title ?? 'Class',
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textStyle(
+                                            13,
+                                            weight: FontWeight.w700,
+                                          ),
                                         ),
-                                  icon: const Icon(Icons.done_all, size: 19),
-                                  label: const Text('Mark all present'),
-                                ),
-                                Text(
-                                  '${roster.length} students',
-                                  style: textStyle(
-                                    12,
-                                    color: context.tones.muted,
-                                  ),
-                                ),
-                              ],
+                                      ),
+                                    )
+                                    .toList(),
+                                onChanged: locked || p.rosterLoading
+                                    ? null
+                                    : (v) {
+                                        setState(() => classId = v);
+                                        if (v != null) {
+                                          c.chooseClass(v);
+                                          p.loadRoster(v);
+                                        }
+                                      },
+                              ),
                             ),
-                            if (p.blockedCount > 0)
-                              Text(
-                                '${p.blockedCount} changes need attention. Tap sync to retry after access is corrected.',
-                                style: textStyle(
-                                  12,
-                                  color: context.tones.danger,
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: OutlinedButton.icon(
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  backgroundColor: t.paper,
                                 ),
-                              ),
-                            if (p.error != null)
-                              Text(
-                                p.error!,
-                                style: textStyle(
-                                  12,
-                                  color: context.tones.muted,
+                                icon: const Icon(
+                                  LucideIcons.calendarDays,
+                                  size: 16,
                                 ),
+                                label: Text(
+                                  DateFormat('d MMM yyyy').format(day),
+                                  style: textStyle(12, weight: FontWeight.w700),
+                                ),
+                                onPressed: locked
+                                    ? null
+                                    : () async {
+                                        final date = await showDatePicker(
+                                          context: context,
+                                          initialDate: day,
+                                          firstDate: DateTime.now().subtract(
+                                            const Duration(days: 365),
+                                          ),
+                                          lastDate: DateTime.now(),
+                                        );
+                                        if (date != null && mounted) {
+                                          setState(() => day = date);
+                                        }
+                                      },
                               ),
-                            if (p.rosterLoading)
-                              const LinearProgressIndicator(minHeight: 2),
+                            ),
                           ],
                         ),
-                      ),
-                      Expanded(
-                        child: roster.isEmpty
-                            ? const SingleChildScrollView(
-                                padding: EdgeInsets.all(22),
-                                child: EmptyPanel(
-                                  icon: LucideIcons.clipboardList,
-                                  title: 'Your register will appear here',
-                                  message: 'Choose an assigned class while online to download its roster. Opening a register does not submit attendance.',
-                                ),
-                              )
-                            : filtered.isEmpty
-                            ? const Center(
-                                child: Text('No students match your search.'),
-                              )
-                            : LayoutBuilder(
-                                builder: (context, box) {
-                                  final scale =
-                                      MediaQuery.textScalerOf(context)
-                                          .scale(14) /
-                                      14;
-                                  final cols = (box.maxWidth / (150 * scale))
-                                      .floor()
-                                      .clamp(1, 5);
-                                  return GridView.builder(
+                        const SizedBox(height: 10),
+                        TextField(
+                          key: const Key('roster-search'),
+                          style: textStyle(14),
+                          decoration: const InputDecoration(
+                            hintText: 'Search name or roll number',
+                            prefixIcon: Icon(LucideIcons.search, size: 18),
+                          ),
+                          onChanged: (v) => setState(() => query = v),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              '${roster.length} students',
+                              style: textStyle(15, weight: FontWeight.w800),
+                            ),
+                            if (remaining.isNotEmpty)
+                              TextButton.icon(
+                                onPressed: saving || query.isNotEmpty
+                                    ? null
+                                    : () => setState(() {
+                                        for (final s in remaining) {
+                                          stage(p, s, AttendanceStatus.present);
+                                        }
+                                      }),
+                                icon: const Icon(LucideIcons.check, size: 17),
+                                label: const Text('Mark remaining present'),
+                              ),
+                          ],
+                        ),
+                        if (!embedded)
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: SyncBadge(controller: p),
+                          ),
+                        if (p.blockedCount > 0)
+                          Text(
+                            '${p.blockedCount} changes need attention. Tap sync to retry.',
+                            style: textStyle(12, color: t.danger),
+                          ),
+                        if (p.error != null)
+                          Text(p.error!, style: textStyle(12, color: t.danger)),
+                        if (p.rosterLoading)
+                          const LinearProgressIndicator(minHeight: 2),
+                        const SizedBox(height: 8),
+                      ],
+                    );
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 720),
+                        child: Column(
+                          children: [
+                            Expanded(
+                              child: CustomScrollView(
+                                key: PageStorageKey('roll-$classId-$dayKey'),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                slivers: [
+                                  SliverPadding(
                                     padding: const EdgeInsets.fromLTRB(
                                       16,
-                                      2,
+                                      14,
                                       16,
-                                      8,
+                                      0,
                                     ),
-                                    gridDelegate:
-                                        SliverGridDelegateWithFixedCrossAxisCount(
-                                          crossAxisCount: cols,
-                                          crossAxisSpacing: 8,
-                                          mainAxisSpacing: 8,
-                                          mainAxisExtent:
-                                              104 * scale.clamp(1, 3.5),
+                                    sliver: SliverToBoxAdapter(child: controls),
+                                  ),
+                                  if (filtered.isEmpty)
+                                    SliverToBoxAdapter(
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(20),
+                                        child: Text(
+                                          roster.isEmpty
+                                              ? 'Choose an assigned class while online to download its roster.'
+                                              : 'No students match your search.',
                                         ),
-                                    itemCount: filtered.length,
-                                    itemBuilder: (context, index) {
-                                      final s = filtered[index],
-                                          entry = p
-                                              .entries['${filtered[index].id}/$dayKey'];
-                                      final status =
-                                          entry?.status ??
-                                          AttendanceStatus.present;
-                                      final ink = switch (status) {
-                                        AttendanceStatus.absent =>
-                                          context.tones.coral,
-                                        AttendanceStatus.late =>
-                                          context.tones.amber,
-                                        _ => context.tones.teal,
-                                      };
-                                      return Surface(
-                                        radius: 13,
-                                        padding: const EdgeInsets.all(10),
-                                        onTap: saving
-                                            ? null
-                                            : () => reasonSheet(p, s),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              s.name,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: textStyle(
-                                                14,
-                                                weight: FontWeight.w800,
-                                                height: 1.18,
-                                              ),
-                                            ),
-                                            if (s.roll != null)
-                                              Text(
-                                                'Roll ${s.roll}',
-                                                maxLines: 1,
-                                                style: textStyle(
-                                                  11,
-                                                  color: context.tones.muted,
-                                                ),
-                                              ),
-                                            Text(
-                                              '${_label(status.name)}${entry == null
-                                                  ? ' · Draft'
-                                                  : entry.pending
-                                                  ? ' · Queued'
-                                                  : ''}',
-                                              maxLines: 2,
-                                              style: textStyle(12, color: ink),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  );
-                                },
-                              ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Wrap(
-                              spacing: 10,
-                              runSpacing: 4,
-                              children: [
-                                for (final status in AttendanceStatus.values)
-                                  Text(
-                                    '${counts[status] ?? 0} ${_label(status.name)}',
-                                    style: textStyle(
+                                      ),
+                                    ),
+                                  SliverPadding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      16,
+                                      0,
+                                      16,
                                       12,
-                                      weight: FontWeight.w800,
+                                    ),
+                                    sliver: SliverList.builder(
+                                      itemCount: filtered.length,
+                                      itemBuilder: (context, i) {
+                                        final s = filtered[i],
+                                            status = mark(s),
+                                            entry =
+                                                p.entries['${s.id}/$dayKey'];
+                                        final isPresent =
+                                            status == AttendanceStatus.present;
+                                        final reason = drafts.containsKey(s.id)
+                                            ? drafts[s.id]!.reason
+                                            : entry?.reason;
+                                        final label = status == null
+                                            ? 'Unmarked'
+                                            : status == AttendanceStatus.leave
+                                            ? 'On leave'
+                                            : _label(status.name);
+                                        final duration = schoolMotion(
+                                          context,
+                                          190,
+                                          70,
+                                        );
+                                        return Padding(
+                                          key: ValueKey(s.id),
+                                          padding: const EdgeInsets.only(
+                                            bottom: 7,
+                                          ),
+                                          child: Surface(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              12,
+                                              8,
+                                              6,
+                                              8,
+                                            ),
+                                            onTap: saving
+                                                ? null
+                                                : () => reasonSheet(p, s),
+                                            child: Row(
+                                              children: [
+                                                if (MediaQuery.sizeOf(context)
+                                                        .width >=
+                                                    360) ...[
+                                                  CircleAvatar(
+                                                    radius: 17,
+                                                    backgroundColor: t.mint,
+                                                    child: Text(
+                                                      s.name
+                                                          .trim()
+                                                          .split(RegExp(r'\s+'))
+                                                          .where(
+                                                            (w) => w.isNotEmpty,
+                                                          )
+                                                          .take(2)
+                                                          .map(
+                                                            (w) => w
+                                                                .characters
+                                                                .first,
+                                                          )
+                                                          .join()
+                                                          .toUpperCase(),
+                                                      style: textStyle(
+                                                        11,
+                                                        color: t.forest,
+                                                        weight: FontWeight.w800,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 10),
+                                                ],
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        s.name,
+                                                        style: textStyle(
+                                                          14,
+                                                          weight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                      ),
+                                                      if (s.roll != null)
+                                                        Text(
+                                                          'Roll ${s.roll}',
+                                                          style: textStyle(
+                                                            11,
+                                                            color: t.muted,
+                                                          ),
+                                                        ),
+                                                      AnimatedSwitcher(
+                                                        duration: duration,
+                                                        child: Text(
+                                                          [
+                                                            label,
+                                                            if (reason != null)
+                                                              _label(
+                                                                reason.name,
+                                                              ),
+                                                            if (drafts
+                                                                .containsKey(
+                                                                  s.id,
+                                                                ))
+                                                              'Draft'
+                                                            else if (entry
+                                                                    ?.pending ==
+                                                                true)
+                                                              'Queued',
+                                                          ].join(' · '),
+                                                          key: ValueKey(status),
+                                                          style: textStyle(
+                                                            12,
+                                                            color: isPresent
+                                                                ? t.teal
+                                                                : t.muted,
+                                                            weight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                                IconButton(
+                                                  tooltip:
+                                                      'Status and reason for ${s.name}',
+                                                  onPressed: saving
+                                                      ? null
+                                                      : () => reasonSheet(p, s),
+                                                  icon: const Icon(
+                                                    LucideIcons.chevronDown,
+                                                    size: 17,
+                                                  ),
+                                                ),
+                                                Semantics(
+                                                  label:
+                                                      'Present for ${s.name}',
+                                                  child: Switch(
+                                                    key: ValueKey(
+                                                      'present-${s.id}',
+                                                    ),
+                                                    value: isPresent,
+                                                    onChanged: saving
+                                                        ? null
+                                                        : (on) => setState(
+                                                            () => stage(
+                                                              p,
+                                                              s,
+                                                              on
+                                                                  ? AttendanceStatus
+                                                                        .present
+                                                                  : AttendanceStatus
+                                                                        .absent,
+                                                            ),
+                                                          ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        );
+                                      },
                                     ),
                                   ),
-                              ],
+                                ],
+                              ),
                             ),
-                            Text(
-                              'Present is a draft until you save. Exceptions save immediately on this device.',
-                              style: textStyle(11, color: context.tones.muted),
-                            ),
-                            const SizedBox(height: 8),
-                            FilledButton.icon(
-                              onPressed: saving || roster.isEmpty
-                                  ? null
-                                  : () => change(
-                                      p,
-                                      roster.map((s) {
-                                        final e = p.entries['${s.id}/$dayKey'];
-                                        return (
-                                          s,
-                                          e?.status ?? AttendanceStatus.present,
-                                          e?.reason,
-                                        );
-                                      }).toList(),
+                            if (roster.isNotEmpty &&
+                                MediaQuery.viewInsetsOf(context).bottom == 0)
+                              Container(
+                                color: t.paper,
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  8,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      '$present present · ${roster.length - present - remaining.length} exceptions · ${remaining.length} unmarked',
+                                      style: textStyle(
+                                        12,
+                                        color: t.muted,
+                                        weight: FontWeight.w700,
+                                      ),
                                     ),
-                              icon: const Icon(Icons.save_outlined, size: 19),
-                              label: Text(saving ? 'Saving…' : 'Save register'),
-                            ),
+                                    const SizedBox(height: 7),
+                                    TweenAnimationBuilder<double>(
+                                      duration: schoolMotion(context, 320, 80),
+                                      tween: Tween(
+                                        end:
+                                            1 -
+                                            remaining.length / roster.length,
+                                      ),
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, value, _) =>
+                                          LinearProgressIndicator(
+                                            value: value,
+                                            color: t.forest,
+                                            backgroundColor: t.mint,
+                                            borderRadius: BorderRadius.circular(
+                                              5,
+                                            ),
+                                          ),
+                                    ),
+                                    if (dirty) ...[
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          TextButton(
+                                            onPressed: saving
+                                                ? null
+                                                : () => setState(drafts.clear),
+                                            child: const Text('Discard'),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: FilledButton(
+                                              onPressed: saving
+                                                  ? null
+                                                  : () => save(p, roster),
+                                              child: Text(
+                                                saving
+                                                    ? 'Saving…'
+                                                    : 'Save attendance (${drafts.length})',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
                           ],
                         ),
                       ),
-                    ],
-                  );
-                },
-              ),
+                    );
+                  },
+                ),
+        ),
       ),
     );
   }

@@ -211,7 +211,8 @@ class PulseOverview extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: context.tones.forest,
+            color: context.tones.paper,
+            border: Border.all(color: context.tones.line),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
@@ -221,7 +222,7 @@ class PulseOverview extends StatelessWidget {
                 'Register coverage',
                 style: textStyle(
                   14,
-                  color: Colors.white,
+                  color: context.tones.ink,
                   weight: FontWeight.w700,
                 ),
               ),
@@ -230,7 +231,7 @@ class PulseOverview extends StatelessWidget {
                 style: textStyle(
                   42,
                   height: 1.2,
-                  color: Colors.white,
+                  color: context.tones.ink,
                   weight: FontWeight.w800,
                 ),
               ),
@@ -238,12 +239,12 @@ class PulseOverview extends StatelessWidget {
               if (coverage != null)
                 LinearProgressIndicator(
                   value: (coverage / 100).clamp(0, 1),
-                  color: const Color(0xff9fdbbe),
-                  backgroundColor: const Color(0xff326256),
+                  color: context.tones.forest,
+                  backgroundColor: context.tones.mint,
                 ),
               Text(
                 '${summary['recorded_students'] ?? '—'} of ${summary['total_students'] ?? '—'} students recorded',
-                style: textStyle(12, color: Colors.white),
+                style: textStyle(12, color: context.tones.ink),
               ),
             ],
           ),

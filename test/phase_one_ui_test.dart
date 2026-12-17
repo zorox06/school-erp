@@ -83,6 +83,55 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+  testWidgets('Register drafts, discards and saves only explicit marks', (
+    tester,
+  ) async {
+    final (c, p, db) = await tester.runAsync(
+      () => fixture(tester, rosterSize: 2),
+    ) as (AppController, PhaseOneController, LocalSchoolStore);
+    await tester.pumpWidget(
+      AppScope(
+        controller: c,
+        child: const MaterialApp(home: FastAttendanceScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final first = find.byKey(const ValueKey('present-s-0'));
+    Future<void> toggle() async {
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+    }
+
+    await toggle();
+    expect(tester.widget<Switch>(first).value, isTrue);
+    expect(await tester.runAsync(() => db.pending(p.scope)), 0);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(first).value, isFalse);
+    expect(p.entries, isEmpty);
+    await toggle();
+    await toggle();
+    await tester.tap(find.text('Mark remaining present'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(first).value, isFalse);
+    expect(
+      tester.widget<Switch>(find.byKey(const ValueKey('present-s-1'))).value,
+      isTrue,
+    );
+    expect(await tester.runAsync(() => db.pending(p.scope)), 0);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Save attendance (2)'));
+      await p.reload();
+    });
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(() => db.pending(p.scope)), 2);
+    expect(
+      p.entries.values.map((e) => e.status),
+      unorderedEquals([AttendanceStatus.absent, AttendanceStatus.present]),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets(
     'notice acknowledgement and read receipt persist offline in a snapping sheet',
     (tester) async {

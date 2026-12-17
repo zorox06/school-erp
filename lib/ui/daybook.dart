@@ -31,14 +31,14 @@ class DaybookWeek extends StatelessWidget {
   Widget build(BuildContext context) {
     final index = week.indexOf(selected);
     final duration = schoolMotion(context, 480, 180);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
+    return Surface(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
       child: Column(
         children: [
           Container(
             width: double.infinity,
-            color: context.tones.forest,
-            padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+            color: context.tones.paper,
+            padding: const EdgeInsets.fromLTRB(8, 16, 8, 10),
             child: AnimatedSwitcher(
               duration: duration,
               child: Align(
@@ -47,8 +47,8 @@ class DaybookWeek extends StatelessWidget {
                 child: Text(
                   DateFormat('EEEE, d MMMM').format(selected),
                   style: textStyle(
-                    25,
-                    color: Colors.white,
+                    20,
+                    color: context.tones.ink,
                     weight: FontWeight.w800,
                   ),
                 ),
@@ -56,7 +56,7 @@ class DaybookWeek extends StatelessWidget {
             ),
           ),
           Material(
-            color: context.tones.forest,
+            color: context.tones.paper,
             child: LayoutBuilder(
               builder: (context, box) {
                 final cell = box.maxWidth / 7;
@@ -72,8 +72,8 @@ class DaybookWeek extends StatelessWidget {
                       bottom: 5,
                       child: const DecoratedBox(
                         decoration: BoxDecoration(
-                          color: Color(0xffd2eee1),
-                          borderRadius: BorderRadius.all(Radius.circular(4)),
+                          color: Color(0xff125747),
+                          borderRadius: BorderRadius.all(Radius.circular(12)),
                         ),
                       ),
                     ),
@@ -100,8 +100,8 @@ class DaybookWeek extends StatelessWidget {
                                           style: textStyle(
                                             10,
                                             color: d == selected
-                                                ? _ink
-                                                : Colors.white,
+                                                ? Colors.white
+                                                : _ink,
                                             weight: FontWeight.w600,
                                           ),
                                         ),
@@ -110,8 +110,8 @@ class DaybookWeek extends StatelessWidget {
                                           style: textStyle(
                                             15,
                                             color: d == selected
-                                                ? _ink
-                                                : Colors.white,
+                                                ? Colors.white
+                                                : _ink,
                                             weight: FontWeight.w800,
                                           ),
                                         ),

@@ -110,8 +110,8 @@ class Brand extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       Container(
-        width: large ? 44 : 35,
-        height: large ? 44 : 35,
+        width: large ? 42 : 31,
+        height: large ? 42 : 31,
         decoration: BoxDecoration(
           color: context.tones.teal,
           borderRadius: BorderRadius.circular(large ? 14 : 12),
@@ -125,7 +125,7 @@ class Brand extends StatelessWidget {
       const SizedBox(width: 10),
       Text(
         'schoolday',
-        style: textStyle(large ? 27 : 21, weight: FontWeight.w800, height: 1.1),
+        style: textStyle(large ? 26 : 19, weight: FontWeight.w800, height: 1.1),
       ),
     ],
   );
@@ -140,15 +140,15 @@ class Surface extends StatelessWidget {
   const Surface({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(20),
+    this.padding = const EdgeInsets.all(16),
     this.color = Palette.paper,
     this.onTap,
-    this.radius = 22,
+    this.radius = 16,
   });
   @override
   Widget build(BuildContext context) => Material(
     color: context.tones.resolve(color),
-    shape: RoundedRectangleBorder(
+    shape: RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(radius),
       side: BorderSide(
         color: color == Palette.paper
@@ -173,7 +173,7 @@ class IconBadge extends StatelessWidget {
     super.key,
     this.color = Palette.teal,
     this.background = Palette.mint,
-    this.size = 46,
+    this.size = 40,
   });
   @override
   Widget build(BuildContext context) => Container(
@@ -300,7 +300,7 @@ class ScreenHeading extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 8, bottom: 22),
+    padding: const EdgeInsets.only(top: 4, bottom: 15),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -319,7 +319,7 @@ class ScreenHeading extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: textStyle(28, weight: FontWeight.w800, height: 1.2),
+                style: textStyle(23, weight: FontWeight.w800, height: 1.2),
               ),
             ),
             ?trailing,
@@ -342,7 +342,7 @@ class ContentList extends StatelessWidget {
     super.key,
     required this.children,
     this.onRefresh,
-    this.padding = const EdgeInsets.fromLTRB(22, 8, 22, 28),
+    this.padding = const EdgeInsets.fromLTRB(16, 6, 16, 24),
   });
   @override
   Widget build(BuildContext context) {
@@ -609,8 +609,8 @@ class FilterTabs extends StatelessWidget {
                 onTap: () => onSelected(i),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 17,
-                    vertical: 13,
+                    horizontal: 14,
+                    vertical: 11,
                   ),
                   child: Text(
                     labels[i],

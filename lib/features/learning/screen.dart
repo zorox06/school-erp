@@ -70,13 +70,6 @@ class _LearningScreenState extends State<LearningScreen> {
     return ContentList(
       onRefresh: c.refresh,
       children: [
-        ScreenHeading(
-          widget.teacher ? 'Learning in motion.' : 'Room to grow.',
-          eyebrow: widget.teacher ? 'Your teaching shelf' : 'Learning',
-          subtitle: widget.teacher
-              ? 'Thoughtful lessons. Meaningful progress.'
-              : 'A little practice. A little progress. Every day.',
-        ),
         FilterTabs(
           labels: const ['Homework', 'Worksheets', 'Timetable'],
           selected: kind,
