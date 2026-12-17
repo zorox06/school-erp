@@ -48,14 +48,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onRefresh: c.refresh,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(1, 3, 1, 14),
+          padding: const EdgeInsets.fromLTRB(1, 3, 1, 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Expanded(
                 child: Text(
                   'Today',
-                  style: textStyle(32, weight: FontWeight.w800),
+                  style: textStyle(26, weight: FontWeight.w800),
                 ),
               ),
               const SizedBox(width: 10),

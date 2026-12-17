@@ -66,7 +66,7 @@ void main() {
       final teaching=find.widgetWithText(ChoiceChip,'Learning');
       await tester.ensureVisible(teaching);await tester.tap(teaching);await tester.pumpAndSettle();
       expect(find.byType(LearningScreen), findsOneWidget);
-      expect(find.text('Your teaching shelf'.toUpperCase()), findsWidgets);
+      expect(find.text('Create homework'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     });

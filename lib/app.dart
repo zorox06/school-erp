@@ -35,7 +35,7 @@ class _SchooldayAppState extends State<SchooldayApp> {
       routerDelegate: router,
       debugShowCheckedModeBanner: false,
       theme: schooldayTheme(),
-      darkTheme: schooldayTheme(Brightness.dark),
+      themeMode: ThemeMode.light,
       builder: (context, child) {
         final media = MediaQuery.of(context);
         return MediaQuery(
@@ -222,18 +222,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       },
       child: Scaffold(
         bottomNavigationBar: compact
-            ? NavigationBar(
-                height: 66,
-                selectedIndex: _index,
-                onDestinationSelected: select,
-                destinations: [
-                  for (final space in spaces)
-                    NavigationDestination(
-                      icon: Icon(space.icon),
-                      label: space.name,
-                    ),
-                ],
-              )
+            ? _SchoolDock(spaces: spaces, index: _index, onSelect: select)
             : null,
         body: SafeArea(
           child: Row(
@@ -282,6 +271,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                               ),
                               IconButton(
                                 tooltip: 'Quick actions',
+                                color: context.tones.forest,
                                 onPressed: () => showWorkspaceActions(context),
                                 icon: const Icon(LucideIcons.circlePlus),
                               ),
@@ -330,7 +320,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       ),
                     if (!teacher && c.snapshot.children.isNotEmpty)
                       SizedBox(
-                        height: 52,
+                        height: 46,
                         child: ListView.separated(
                           padding: const EdgeInsets.symmetric(horizontal: 18),
                           scrollDirection: Axis.horizontal,
@@ -463,6 +453,83 @@ class _WorkspaceTabState extends State<_WorkspaceTab>
             end: Offset.zero,
           ).animate(eased),
           child: widget.child,
+        ),
+      ),
+    );
+  }
+}
+
+class _SchoolDock extends StatelessWidget {
+  const _SchoolDock({
+    required this.spaces,
+    required this.index,
+    required this.onSelect,
+  });
+  final List<SchoolDestination> spaces;
+  final int index;
+  final ValueChanged<int> onSelect;
+  @override
+  Widget build(BuildContext context) {
+    final duration = schoolMotion(context, 270, 100);
+    final tone = context.tones;
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Material(
+        color: tone.paper,
+        clipBehavior: Clip.antiAlias,
+        elevation: 3,
+        shadowColor: const Color(0x29124738),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(30),
+          side: BorderSide(color: tone.line),
+        ),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final cell = box.maxWidth / spaces.length;
+            return Stack(
+              children: [
+                AnimatedPositionedDirectional(
+                  duration: duration,
+                  curve: Curves.easeOutCubic,
+                  start: cell * (index + .5) - 23,
+                  top: 6,
+                  width: 46,
+                  height: 35,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: tone.forest,
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(15),
+                      ),
+                    ),
+                  ),
+                ),
+                NavigationBar(
+                  height: 68,
+                  animationDuration: duration,
+                  selectedIndex: index,
+                  onDestinationSelected: onSelect,
+                  destinations: [
+                    for (final (i, space) in spaces.indexed)
+                      NavigationDestination(
+                        icon: AnimatedScale(
+                          scale: i == index ? 1.09 : 1,
+                          duration: duration,
+                          curve: Curves.easeOutBack,
+                          child: Icon(
+                            space.icon,
+                            color: i == index ? Colors.white : tone.muted,
+                          ),
+                        ),
+                        label: space.name,
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

@@ -17,13 +17,19 @@ class SchooldayCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(25),
+    borderRadius: BorderRadius.circular(19),
     child: ColoredBox(
       color: Palette.forest,
       child: Stack(
         children: [
-          const Positioned.fill(
-            child: RepaintBoundary(child: CustomPaint(painter: _SchoolArch())),
+          Positioned.fill(
+            child: TweenAnimationBuilder<double>(
+              duration: schoolMotion(context, 1000, 0),
+              curve: Curves.easeOutQuart,
+              tween: Tween(begin: 0, end: 1),
+              builder: (context, t, _) =>
+                  RepaintBoundary(child: CustomPaint(painter: _SchoolArch(t))),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 22, 22, 23),
@@ -67,7 +73,8 @@ class SchooldayCover extends StatelessWidget {
 }
 
 class _SchoolArch extends CustomPainter {
-  const _SchoolArch();
+  const _SchoolArch(this.t);
+  final double t;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -77,7 +84,7 @@ class _SchoolArch extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..color = const Color(0x406DB094);
     for (var i = 0; i < 6; i++) {
-      final radius = 30.0 + i * 12;
+      final radius = 30.0 + i * 12 * t;
       canvas.drawRRect(
         RRect.fromRectAndCorners(
           Rect.fromLTRB(
@@ -93,12 +100,12 @@ class _SchoolArch extends CustomPainter {
       );
     }
     canvas.drawCircle(
-      Offset(center.dx, center.dy - 31),
+      Offset(center.dx, center.dy - 30 - 60 * t),
       3.5,
       Paint()..color = Palette.brass,
     );
   }
 
   @override
-  bool shouldRepaint(_SchoolArch oldDelegate) => false;
+  bool shouldRepaint(_SchoolArch oldDelegate) => oldDelegate.t != t;
 }

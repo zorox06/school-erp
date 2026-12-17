@@ -19,11 +19,6 @@ class _ClassesScreenState extends State<ClassesScreen> {
     return ContentList(
       onRefresh: c.refresh,
       children: [
-        const ScreenHeading(
-          'Your classes',
-          eyebrow: 'Teacher workspace',
-          subtitle: 'A place for every little mind.',
-        ),
         TextField(
           onChanged: (v) => setState(() => query = v),
           decoration: const InputDecoration(
@@ -31,12 +26,26 @@ class _ClassesScreenState extends State<ClassesScreen> {
             prefixIcon: Icon(LucideIcons.search, size: 19),
           ),
         ),
-        const SizedBox(height: 22),
-        if (items.isEmpty)
+        const SizedBox(height: 16),
+        if (items.isNotEmpty) ...[
+          Text(
+            '${items.length} ${items.length == 1 ? "class" : "classes"}',
+            style: textStyle(15, weight: FontWeight.w800),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (items.isEmpty && query.isNotEmpty)
+          const EmptyPanel(
+            icon: LucideIcons.search,
+            title: 'No matching classes',
+            message: 'Try another class name.',
+          )
+        else if (items.isEmpty)
           const EmptyPanel(
             icon: LucideIcons.users,
-            title: 'Your classroom, coming soon.',
-            message: 'Classes assigned to you by your school will appear here. There are no classes linked to this account yet.',
+            title: 'No classes assigned',
+            message:
+                'Your classes will appear here once your school assigns them.',
           )
         else
           ...items.map(

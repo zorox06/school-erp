@@ -1,3 +1,5 @@
+import '../attendance/screen.dart';
+
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
@@ -68,6 +70,7 @@ class WorkspaceBody extends StatefulWidget {
 
 class _WorkspaceBodyState extends State<WorkspaceBody> {
   int selected = 0;
+  final register = GlobalKey<FastAttendanceScreenState>();
   @override
   Widget build(BuildContext context) {
     final role = AppScope.of(context).workspace;
@@ -75,9 +78,9 @@ class _WorkspaceBodyState extends State<WorkspaceBody> {
       ...switch (widget.destination) {
         SchoolDestination.today => const [('Agenda', DashboardScreen())],
         SchoolDestination.pulse => const [('Pulse', LeadershipScreen())],
-        SchoolDestination.classes => const [
+        SchoolDestination.classes => [
           ('Roster', ClassesScreen()),
-          ('Attendance', AttendanceScreen(teacher: true)),
+          ('Attendance', FastAttendanceScreen(key: register, embedded: true)),
           ('Homework', LearningScreen(teacher: true)),
           ('Submissions', ReviewSubmissionsScreen()),
         ],
@@ -88,10 +91,10 @@ class _WorkspaceBodyState extends State<WorkspaceBody> {
           ('Learning', LearningScreen(teacher: true)),
           ('Marks', AcademicsScreen()),
         ],
-        SchoolDestination.people => const [
+        SchoolDestination.people => [
           ('Staff', StaffAttendanceScreen()),
           ('Leave', LeaveInboxScreen()),
-          ('Attendance', AttendanceScreen(teacher: true)),
+          ('Attendance', FastAttendanceScreen(key: register, embedded: true)),
         ],
         SchoolDestination.comms => const [
           ('Circulars', NoticesScreen()),
@@ -116,15 +119,15 @@ class _WorkspaceBodyState extends State<WorkspaceBody> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+          padding: const EdgeInsets.fromLTRB(17, 3, 17, 0),
           child: Text(
             widget.destination.name,
-            style: textStyle(28, weight: FontWeight.w800),
+            style: textStyle(24, weight: FontWeight.w800),
           ),
         ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
           child: Row(
             children: [
               for (final (index, item) in sections.indexed)
@@ -134,14 +137,19 @@ class _WorkspaceBodyState extends State<WorkspaceBody> {
                     showCheckmark: false,
                     label: Text(item.$1),
                     selected: selected == index,
-                    onSelected: (_) => setState(() => selected = index),
+                    onSelected: (_) async {
+                      if (index == selected) return;
+                      final roll = register.currentState;
+                      if (roll != null && !await roll.confirmExit()) return;
+                      if (mounted) setState(() => selected = index);
+                    },
                   ),
                 ),
             ],
           ),
         ),
         Expanded(
-          child: KeyedSubtree(
+          child: EntranceMotion(
             key: ValueKey(selected),
             child: sections[selected].$2,
           ),

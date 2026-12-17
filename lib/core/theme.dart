@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 
 abstract final class Palette {
-  static const background = Color(0xffF3F5F4);
+  static const background = Color(0xffF6F8F7);
   static const paper = Color(0xffFFFFFF);
-  static const ink = Color(0xff0E221D);
-  static const muted = Color(0xff3E544D);
-  static const teal = Color(0xff136F5E);
-  static const forest = Color(0xff124D42);
-  static const mint = Color(0xffDDEDE6);
-  static const line = Color(0xffD4DFD8);
+  static const ink = Color(0xff182E29);
+  static const muted = Color(0xff3C524B);
+  static const teal = Color(0xff146351);
+  static const forest = Color(0xff125747);
+  static const mint = Color(0xffE1F1EB);
+  static const line = Color(0xffDFE7E3);
   static const brass = Color(0xffE5C89D);
   static const blue = Color(0xff3B6179);
   static const blueWash = Color(0xffE7EFF2);
@@ -100,42 +100,77 @@ ThemeData schooldayTheme([Brightness brightness = Brightness.light]) {
     scaffoldBackgroundColor: tone.background,
   );
   return base.copyWith(
+    chipTheme: ChipThemeData(
+      backgroundColor: tone.paper,
+      selectedColor: tone.mint,
+      side: BorderSide(color: tone.line),
+      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(14)),
+      labelStyle: TextStyle(
+        color: tone.forest,
+        fontFamily: 'Manrope',
+        fontWeight: FontWeight.w700,
+        fontSize: 13,
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
+    ),
+    switchTheme: SwitchThemeData(
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? tone.forest
+            : const Color(0xff93A69F),
+      ),
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+    ),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: tone.forest,
-      indicatorColor: const Color(0xffbce1ce),
-      labelTextStyle: const WidgetStatePropertyAll(
-        TextStyle(
-          color: Colors.white,
-          fontSize: 12,
-          fontWeight: FontWeight.w700,
+      elevation: 0,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: Colors.transparent,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          color: states.contains(WidgetState.selected)
+              ? tone.forest
+              : tone.muted,
+          fontSize: 11.5,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w800
+              : FontWeight.w600,
+          fontFamily: 'Manrope',
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
-        (state) => IconThemeData(
-          color: state.contains(WidgetState.selected)
-              ? Palette.ink
-              : Colors.white,
-          size: 21,
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? Colors.white
+              : tone.muted,
+          size: 20,
         ),
       ),
     ),
     navigationRailTheme: NavigationRailThemeData(
-      backgroundColor: tone.forest,
-      indicatorColor: const Color(0xffbce1ce),
-      selectedIconTheme: const IconThemeData(color: Palette.ink),
-      unselectedIconTheme: const IconThemeData(color: Colors.white),
-      selectedLabelTextStyle: const TextStyle(
-        color: Colors.white,
-        fontWeight: FontWeight.w700,
+      backgroundColor: tone.paper,
+      indicatorColor: tone.mint,
+      selectedIconTheme: IconThemeData(color: tone.forest),
+      unselectedIconTheme: IconThemeData(color: tone.muted),
+      selectedLabelTextStyle: TextStyle(
+        color: tone.forest,
+        fontWeight: FontWeight.w800,
       ),
-      unselectedLabelTextStyle: const TextStyle(color: Colors.white),
+      unselectedLabelTextStyle: TextStyle(color: tone.muted),
     ),
-
     textTheme: base.textTheme.apply(
       bodyColor: tone.ink,
       displayColor: tone.ink,
     ),
     appBarTheme: AppBarTheme(
+      titleTextStyle: TextStyle(
+        color: tone.ink,
+        fontWeight: FontWeight.w800,
+        fontSize: 19,
+        fontFamily: 'Manrope',
+      ),
       backgroundColor: tone.background,
       foregroundColor: tone.ink,
       surfaceTintColor: Colors.transparent,
@@ -148,27 +183,27 @@ ThemeData schooldayTheme([Brightness brightness = Brightness.light]) {
       filled: true,
       fillColor: tone.paper,
       hintStyle: TextStyle(color: tone.muted, fontSize: 14),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 18),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 15, vertical: 14),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         borderSide: BorderSide(color: tone.line),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         borderSide: BorderSide(color: tone.line),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         borderSide: BorderSide(color: tone.teal, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(13),
         borderSide: BorderSide(color: tone.danger),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(48, 54),
+        minimumSize: const Size(48, 50),
         backgroundColor: tone.forest,
         foregroundColor: Colors.white,
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
@@ -177,15 +212,15 @@ ThemeData schooldayTheme([Brightness brightness = Brightness.light]) {
           fontWeight: FontWeight.w700,
           fontSize: 14,
         ),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         foregroundColor: tone.ink,
-        minimumSize: const Size(48, 52),
+        minimumSize: const Size(48, 48),
         side: BorderSide(color: tone.line),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
         textStyle: TextStyle(
           fontFamily: 'Manrope',
           fontSize: 14,

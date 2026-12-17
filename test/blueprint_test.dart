@@ -28,6 +28,10 @@ void main() {
         final c = await makeController(role: role);
         await tester.pumpWidget(SchooldayApp(controller: c));
         await tester.pumpAndSettle();
+        expect(
+          tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+          ThemeMode.light,
+        );
         final nav = width < 600
             ? find.byType(NavigationBar)
             : find.byType(NavigationRail);
@@ -47,53 +51,56 @@ void main() {
     }
   }
   for (final brightness in Brightness.values) {
-    testWidgets('Inbox golden and semantic contrast in ${brightness.name}', (
-      tester,
-    ) async {
-      const fonts = {
-        'Manrope': 'assets/fonts/Manrope.ttf',
-        'packages/lucide_icons_flutter/Lucide':
-            'packages/lucide_icons_flutter/assets/lucide.ttf',
-        'MaterialIcons': 'fonts/MaterialIcons-Regular.otf',
-      };
-      for (final font in fonts.entries) {
-        final loader = FontLoader(font.key)
-          ..addFont(rootBundle.load(font.value));
-        await loader.load();
-      }
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(390, 650);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      addTearDown(tester.view.resetPhysicalSize);
-      final theme = schooldayTheme(brightness), t = themeTokens(brightness);
-      for (final ground in [t.paper, t.background]) {
-        final l = [ground.computeLuminance(), t.muted.computeLuminance()]
-          ..sort();
-        expect((l.last + .05) / (l.first + .05), greaterThanOrEqualTo(7));
-      }
-      final c = await makeController(role: Workspace.teacher);
-      await tester.pumpWidget(
-        AppScope(
-          controller: c,
-          child: MaterialApp(
-            theme: theme,
-            home: const RepaintBoundary(
-              key: Key('inbox-golden'),
-              child: Scaffold(body: MessagesScreen()),
+    testWidgets(
+      'Light inbox golden and contrast with system ${brightness.name}',
+      (tester) async {
+        const fonts = {
+          'Manrope': 'assets/fonts/Manrope.ttf',
+          'packages/lucide_icons_flutter/Lucide':
+              'packages/lucide_icons_flutter/assets/lucide.ttf',
+          'MaterialIcons': 'fonts/MaterialIcons-Regular.otf',
+        };
+        for (final font in fonts.entries) {
+          final loader = FontLoader(font.key)
+            ..addFont(rootBundle.load(font.value));
+          await loader.load();
+        }
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 650);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final theme = schooldayTheme(), t = themeTokens(Brightness.light);
+        for (final ground in [t.paper, t.background]) {
+          final l = [ground.computeLuminance(), t.muted.computeLuminance()]
+            ..sort();
+          expect((l.last + .05) / (l.first + .05), greaterThanOrEqualTo(7));
+        }
+        final c = await makeController(role: Workspace.teacher);
+        await tester.pumpWidget(
+          AppScope(
+            controller: c,
+            child: MaterialApp(
+              theme: theme,
+              home: const RepaintBoundary(
+                key: Key('inbox-golden'),
+                child: Scaffold(body: MessagesScreen()),
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      // Windows and the Linux CI runner rasterize the bundled fonts differently.
-      final goldenDir = Platform.isWindows ? 'goldens/windows' : 'goldens';
-      await expectLater(
-        find.byKey(const Key('inbox-golden')),
-        matchesGoldenFile('$goldenDir/inbox_${brightness.name}.png'),
-      );
-      await tester.pumpWidget(const SizedBox());
-      c.dispose();
-    });
+        );
+        await tester.pumpAndSettle();
+        // Windows and the Linux CI runner rasterize the bundled fonts differently.
+        final goldenDir = Platform.isWindows ? 'goldens/windows' : 'goldens';
+        await expectLater(
+          find.byKey(const Key('inbox-golden')),
+          matchesGoldenFile('$goldenDir/inbox_light.png'),
+        );
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+      },
+    );
   }
   testWidgets(
     'widget homework opens its scoped detail and back returns to Today',
